@@ -1,0 +1,32 @@
+# Orca 插件开发产物
+.orca/
+*.zip
+
+# 依赖与包管理器
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 测试与覆盖率
+coverage/
+.nyc_output/
+
+# 本地环境变量
+.env
+.env.*
+
+# 日志与临时文件
+*.log
+*.tmp
+*.tsbuildinfo
+dist/
+
+# 操作系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp

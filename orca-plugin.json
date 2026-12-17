@@ -1,0 +1,194 @@
+{
+  "manifestVersion": 2,
+  "id": "token-usage-statusbar",
+  "name": "用量中心 · Token Usage",
+  "description": "在状态栏查看生成速度、Token 用量、参考费用和 Git 状态。支持 Codex、Kimi Code、DeepSeek Harness 和 pi，历史统计仅保存在本机。",
+  "version": "0.1.0",
+  "license": "MIT",
+  "execution": "trusted-worker",
+  "engines": {
+    "orca": ">=1.4.293"
+  },
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "commands": [
+      {
+        "id": "token-usage-statusbar.open",
+        "title": "打开用量中心"
+      },
+      {
+        "id": "token-usage-statusbar.refresh",
+        "title": "刷新用量状态栏"
+      },
+      {
+        "id": "token-usage-statusbar.today",
+        "title": "查询今日用量"
+      },
+      {
+        "id": "token-usage-statusbar.doctor",
+        "title": "诊断会话数据源"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "usage",
+        "text": "用量中心",
+        "icon": "activity",
+        "tone": "neutral",
+        "tooltip": "查看用量和趋势",
+        "command": "token-usage-statusbar.open"
+      }
+    ],
+    "panels": [
+      {
+        "id": "usage",
+        "title": "用量中心",
+        "icon": "activity",
+        "entry": "panel/index.html"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "style",
+        "title": "状态栏模式",
+        "default": "standard",
+        "type": "string",
+        "enum": [
+          "standard",
+          "mini",
+          "detail"
+        ]
+      },
+      {
+        "key": "summaryWidth",
+        "title": "状态栏字符上限（24–64）",
+        "default": 64,
+        "type": "number"
+      },
+      {
+        "key": "units",
+        "title": "数量单位",
+        "default": "k",
+        "type": "string",
+        "enum": [
+          "k",
+          "zh"
+        ]
+      },
+      {
+        "key": "currency",
+        "title": "估算币种",
+        "default": "CNY",
+        "type": "string",
+        "enum": [
+          "CNY",
+          "USD"
+        ]
+      },
+      {
+        "key": "fx",
+        "title": "美元兑人民币参考汇率",
+        "default": 7,
+        "type": "number"
+      },
+      {
+        "key": "interval",
+        "title": "工作时刷新间隔（秒）",
+        "default": 1,
+        "type": "number"
+      },
+      {
+        "key": "idle",
+        "title": "空闲刷新间隔（秒）",
+        "default": 10,
+        "type": "number"
+      },
+      {
+        "key": "gitInterval",
+        "title": "Git 刷新间隔（秒）",
+        "default": 5,
+        "type": "number"
+      },
+      {
+        "key": "showGit",
+        "title": "只读采集 Git 状态",
+        "default": true,
+        "type": "boolean"
+      },
+      {
+        "key": "codex",
+        "title": "codex 会话统计",
+        "default": true,
+        "type": "boolean"
+      },
+      {
+        "key": "kimi",
+        "title": "kimi 会话统计",
+        "default": true,
+        "type": "boolean"
+      },
+      {
+        "key": "dsh",
+        "title": "dsh 会话统计",
+        "default": true,
+        "type": "boolean"
+      },
+      {
+        "key": "pi",
+        "title": "pi 会话统计",
+        "default": true,
+        "type": "boolean"
+      },
+      {
+        "key": "codexPath",
+        "title": "codex 会话目录（留空自动定位）",
+        "default": "",
+        "type": "string"
+      },
+      {
+        "key": "kimiPath",
+        "title": "kimi 会话目录（留空自动定位）",
+        "default": "",
+        "type": "string"
+      },
+      {
+        "key": "dshPath",
+        "title": "dsh 主目录（留空自动定位）",
+        "default": "",
+        "type": "string"
+      },
+      {
+        "key": "piPath",
+        "title": "pi 会话目录（留空自动定位）",
+        "default": "",
+        "type": "string"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "storage:own"
+    }
+  ]
+}

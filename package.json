@@ -1,0 +1,14 @@
+{
+  "name": "orca-token-usage-statusbar",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "orca plugin validate . && orca plugin check ."
+  }
+}
