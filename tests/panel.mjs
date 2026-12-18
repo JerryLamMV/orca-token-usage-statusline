@@ -11,27 +11,7 @@ const page = await browser.newPage({ viewport: { width: 340, height: 800 }, offl
 page.setDefaultTimeout(4500)
 page.on('pageerror', (e) => errors.push(e.message))
 await page.exposeFunction('requestWorker', async (k, v) => {
-  if (k === 'git') return [{ status: '??', path: '<demo>.txt' }]
-  const res = await worker.request(k, v)
-  if (res?.cfg && k !== 'options') {
-    res.cfg.showGit = true
-    res.git = [
-      {
-        name: 'example',
-        branch: 'topic',
-        changed: 1,
-        untracked: 1,
-        staged: 0,
-        unstaged: 0,
-        conflicts: 0,
-        added: 0,
-        removed: 0,
-        ahead: 0,
-        behind: 0,
-      },
-    ]
-  }
-  return res
+  return await worker.request(k, v)
 })
 await page.exposeFunction('saveFile', (file) => {
   saved.push(file)
@@ -95,13 +75,8 @@ try {
   await click('rate')
   await page.getByText('价格已更新，历史费用已重算').waitFor()
   await click('close')
-  await page.locator('#result .big').filter({ hasText: '¥' }).first().waitFor()
+  await page.locator('#result .big').filter({ hasText: '$' }).first().waitFor()
   await page.emulateMedia({ colorScheme: 'dark' })
-  await click('tab', 'git')
-  await fit('git')
-  await click('files')
-  await page.getByText('<demo>.txt').waitFor()
-  await click('close')
   await click('settings')
   await see('#prefs')
   await fit('settings')
@@ -112,7 +87,7 @@ try {
   await page.locator('dialog').waitFor({ state: 'hidden' })
   assert.equal((await worker.request('options')).cfg.layout[0], 'turn')
   assert.deepEqual(errors, [])
-  console.log('PASS pin, filters, export, rates, files and layout')
+  console.log('PASS pin, filters, export, rates and layout')
 } catch (e) {
   console.log(
     errors,

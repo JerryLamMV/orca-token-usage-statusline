@@ -28,7 +28,7 @@ const select = (id, values, current, label) =>
     )
     .join('')}</select>`
 const agents = { codex: 'Codex', kimi: 'Kimi Code', dsh: 'DeepSeek Harness', pi: 'pi' }
-const tabs = { live: '实时对话', stats: '用量统计', cost: '费用', git: 'Git' }
+const tabs = { live: '实时对话', stats: '用量统计', cost: '费用' }
 const scopes = { turn: '本轮', session: '当前会话', project: '当前项目', today: '今日', all: '全部项目' }
 const types = {
   overview: '总览',
@@ -106,8 +106,8 @@ let S,
   download,
   dialogPage = 0
 const q = {
-  scope: 'all',
-  range: '30',
+  scope: 'today',
+  range: '1',
   type: 'overview',
   offset: 0,
   limit: 20,
@@ -159,7 +159,7 @@ function ranks(list, all, mode = 'models') {
   return list
     .map(
       (r, i) =>
-        `<div title="${esc(r.key)}"><div class="split"><span class="truncate">${esc(mode === 'projects' ? base(r.key) : r.key)}</span><b>${tok(r.total)} · ${pct((r.total * 100) / (all || 1))}</b></div><div class="track"><i class="${i % 2 ? 'alt' : ''}" style="width:${(100 * r.total) / (all || 1)}%"></i></div></div>`,
+        `<div title="${esc(r.key)}"><div class="split"><span class="truncate">${esc(mode === 'projects' ? base(r.key) : r.key)}</span><b>${tok(r.total)} · ${estimate(r)} · ${pct((r.total * 100) / (all || 1))}</b></div><div class="track"><i class="${i % 2 ? 'alt' : ''}" style="width:${(100 * r.total) / (all || 1)}%"></i></div></div>`,
     )
     .join('')
 }
@@ -253,6 +253,7 @@ function details(data, f) {
          ['请求', r.count || 1],
          ['耗时', time(r.duration)],
          ['推理', num(r.reasoning)],
+         ...(f.type === 'cost' ? [] : [['估算费用', estimate(r)]]),
        ])}
        ${f.type === 'cost' ? costCard(r) : ''}</details>`
       })
@@ -309,33 +310,9 @@ async function loadReport() {
     const arr = chart.rows,
       max = Math.max(...arr.map((r) => r.total), 1)
     $('trend').innerHTML =
-      `<div class="chart">${arr.map((r) => `<i title="${esc(r.key)} · ${num(r.total)}" style="--h:${r.total ? Math.max(2, (100 * r.total) / max) : 0}%"></i>`).join('')}</div><div class="split"><small>${esc(arr[0]?.key)}</small><small>${esc(arr.at(-1)?.key)}</small></div>` +
+      `<div class="chart">${arr.map((r) => `<i title="${esc(r.key)} · ${num(r.total)} · ${esc(money(r.cost))}" style="--h:${r.total ? Math.max(2, (100 * r.total) / max) : 0}%"></i>`).join('')}</div><div class="split"><small>${esc(arr[0]?.key)}</small><small>${esc(arr.at(-1)?.key)}</small></div>` +
       (chart.count > 100 ? `<small>显示前 100 天，共 ${chart.count} 天。可按日期缩小范围。</small>` : '')
   }
-}
-function gitPage() {
-  if (!S.cfg.showGit) return empty('Git 监控已关闭') + btn('settings', '打开设置')
-  if (!S.git.length) return empty('尚未发现本地 Git 仓库')
-  return (
-    heading('仓库状态', `<small>${S.git.length} 个仓库</small>`) +
-    S.git
-      .map(
-        (g, i) => `<section class="card">
-    <div class="split"><h3>${esc(g.name)}</h3><span class="pill">${g.changed ? '有更改' : '干净'}</span></div>
-    ${pair('分支', g.branch)}${pair('领先 / 落后', '↑' + g.ahead + '  ↓' + g.behind)}
-    ${kpis([
-      ['已暂存', g.staged],
-      ['未暂存', g.unstaged],
-      ['未跟踪', g.untracked],
-      ['冲突', g.conflicts],
-      ['新增行', '+' + g.added],
-      ['删除行', '−' + g.removed],
-    ])}
-    ${g.changed ? heading(g.changed + ' 个文件', btn('files', '查看变更', i)) : ''}</section>`,
-      )
-      .join('') +
-    '<p class="hint">与本地上游引用比较，不自动拉取。行数仅统计已跟踪文件的文本变化。</p>'
-  )
 }
 function render() {
   nonce++
@@ -346,7 +323,7 @@ function render() {
     )
       .map(([k, v]) => btn('tab', v, k, k === tab ? 'active' : ''))
       .join('')}</nav></div>
-    <main>${tab === 'live' ? live() : tab === 'git' ? gitPage() : filters(query()) + '<div id="result"><p class="empty">读取中…</p></div>'}</main>`
+    <main>${tab === 'live' ? live() : filters(query()) + '<div id="result"><p class="empty">读取中…</p></div>'}</main>`
   if ($('result')) loadReport().catch(fail)
 }
 
@@ -378,20 +355,6 @@ async function showList(offset) {
       .join('') +
     '</div>'
 }
-async function files(i, offset = 0) {
-  const list = await request('git', { index: i, offset })
-  modal(
-    S.git[i].name + ' · 文件变更',
-    `<p class="hint">左列依次为暂存区、工作区状态，?? 表示未跟踪。</p>` +
-      list
-        .map(
-          (f) =>
-            `<div class="file"><code>${esc(f.status.replaceAll(' ', '·'))}</code><span>${esc(f.path)}</span></div>`,
-        )
-        .join('') +
-      `<div class="controls">${offset > 0 ? btn('files', '上一页', i + ':' + (offset - 100)) : ''}${offset + 100 < S.git[i].changed ? btn('files', '下一页', i + ':' + (offset + 100)) : ''}</div>`,
-  )
-}
 const numeric = (k, v, title, min, max, step = 1) =>
   `<label>${esc(title)}<input id="${k}" type="number" required value="${v ?? ''}" min="${min}" max="${max}" step="${step}"></label>`
 const check = (k, v, t) => `<label><input type="checkbox" id="${k}" ${v ? 'checked' : ''}> ${esc(t)}</label>`
@@ -421,15 +384,15 @@ async function preferences() {
     <div class="grid"><label>状态栏模式${select('style', { standard: '标准', mini: '精简', detail: '详细' }, c.style, '模式')}</label>
     ${numeric('summaryWidth', c.summaryWidth, '字符上限', 24, 64)}
     <label>计数单位${select('units', { k: 'k / M / B', zh: '万 / 亿' }, c.units, '单位')}</label>
-    <label>币种${select('currency', { CNY: '人民币', USD: '美元' }, c.currency, '币种')}</label>
+    <label>币种${select('currency', { USD: '美元', CNY: '人民币' }, c.currency, '币种')}</label>
     ${numeric('fx', c.fx, '1 美元折合人民币', 0.0001, 10000, 'any')}${numeric('interval', c.interval, '工作刷新（秒）', 1, 60)}
-    ${numeric('idle', c.idle, '空闲刷新（秒）', 2, 300)}${numeric('gitInterval', c.gitInterval, 'Git 刷新（秒）', 2, 300)}</div>
+    ${numeric('idle', c.idle, '空闲刷新（秒）', 2, 300)}</div>
     <details><summary>状态栏显示与排序</summary><div id="order"></div></details>
     <details><summary>本地数据源</summary>${Object.entries(agents)
       .map(([k, t]) => pair(t, S.diag.byAgent[k]) + check(k, c[k] !== false, '启用 ' + t))
       .join(
         '',
-      )}<p>${check('showGit', c.showGit !== false, '启用 Git 页面与只读采集')}</p><p class="hint">自定义路径可在 Orca 插件设置中修改。</p></details>
+      )}<p class="hint">自定义路径可在 Orca 插件设置中修改。</p></details>
     <button type="submit" class="primary full">保存设置</button></form>
     ${heading('本地数据')}${pair('会话 / 已归档', S.diag.sessions + ' / ' + S.diag.archived)}${pair('请求 / 读取失败', S.diag.requests + ' / ' + S.diag.failures)}${pair('跳过无效行', S.diag.skipped)}
     <div class="controls">${btn('prices', '模型价格')}${btn('index', '重建索引', 'rebuild')}${btn('purge', '清除历史', '', 'warn')}</div>`,
@@ -448,8 +411,6 @@ async function preferences() {
         'summaryWidth',
         'idle',
         'interval',
-        'gitInterval',
-        'showGit',
         ...Object.keys(agents),
       ]) {
         const node = $(k)
@@ -628,8 +589,6 @@ async function click(el) {
         el.disabled = false
       }
       break
-    case 'files':
-      return files(...v.split(':').map(Number))
     case 'settings':
       return preferences()
     case 'prices':
@@ -735,7 +694,7 @@ bridge.on('usage.updated', (s) => {
     day(s.updated) !== day(S?.updated || 0)
   S = s
   if ($('dialog').open) return
-  if (tab === 'live' || (tab === 'git' && changed)) {
+  if (tab === 'live') {
     const y = scrollY,
       opened = [...document.querySelectorAll('main details')].map((d) => d.open)
     render()

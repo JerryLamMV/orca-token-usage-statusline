@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "token-usage-statusbar",
   "name": "用量中心 · Token Usage",
-  "description": "在状态栏查看生成速度、Token 用量和参考费用，在面板查看 Git 状态。支持 Codex、Kimi Code、DeepSeek Harness 和 pi，历史统计仅保存在本机。",
+  "description": "在状态栏查看生成速度、Token 用量和参考费用，在面板查看用量统计和费用明细。支持 Codex、Kimi Code、DeepSeek Harness 和 pi，历史统计仅保存在本机。",
   "version": "0.1.0",
   "license": "MIT",
   "execution": "trusted-worker",
@@ -86,11 +86,11 @@
       {
         "key": "currency",
         "title": "估算币种",
-        "default": "CNY",
+        "default": "USD",
         "type": "string",
         "enum": [
-          "CNY",
-          "USD"
+          "USD",
+          "CNY"
         ]
       },
       {
@@ -110,18 +110,6 @@
         "title": "空闲刷新间隔（秒）",
         "default": 10,
         "type": "number"
-      },
-      {
-        "key": "gitInterval",
-        "title": "Git 刷新间隔（秒）",
-        "default": 5,
-        "type": "number"
-      },
-      {
-        "key": "showGit",
-        "title": "只读采集 Git 状态",
-        "default": true,
-        "type": "boolean"
       },
       {
         "key": "codex",

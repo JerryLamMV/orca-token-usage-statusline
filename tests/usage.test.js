@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { execFileSync } from 'node:child_process'
 import { createIndex, choose, relate } from '../src/sessions.js'
 import {
   rowsFor,
@@ -17,7 +16,6 @@ import {
   midnight,
 } from '../src/analytics.js'
 import { configFor, status, layouts } from '../src/format.js'
-import { parseStatus, repositories } from '../src/local.js'
 import { workspaceLookupKeys } from '../src/orca-domain.ts'
 
 function folder(t) {
@@ -313,52 +311,19 @@ test('内置价表按约定使用 zai、DeepSeek 高峰价和 Kimi 指定价', (
   assert.deepEqual(price('kimi-code/kimi-for-coding', cfg), price('moonshotai/kimi-k2.8-preview', cfg))
   assert.deepEqual(price('kimi-code/k3.1-pro', cfg), price('moonshotai/kimi-k3.1-pro', cfg))
 })
-test('Git 分支、重命名、冲突、双区文件与二进制文件', () => {
-  const g = parseStatus(
-    '## main...origin/main [ahead 2, behind 1]\0MM one\0R  new\0old\0?? newfile\0UU conflict\0',
-    '2\t3\tone\n-\t-\tfile.bin',
-  )
-  assert.deepEqual(
-    [g.branch, g.ahead, g.behind, g.changed, g.untracked, g.conflicts, g.added, g.removed],
-    ['main', 2, 1, 4, 1, 1, 2, 3],
-  )
-})
-test('多仓库与只读工作树采集', async (t) => {
-  const root = folder(t)
-  const run = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { windowsHide: true })
-  for (const d of ['first', 'second']) {
-    const dir = path.join(root, d)
-    fs.mkdirSync(dir)
-    run(dir, 'init', '-q')
-    file(dir, 'test.txt', 'test\n')
-    run(dir, 'add', 'test.txt')
-  }
-  fs.mkdirSync(path.join(root, 'other'))
-  assert.equal((await repositories(path.join(root, 'other'), root)).length, 2)
-  const before = fs.readFileSync(path.join(root, 'first/.git/index'))
-  const all = await repositories(root)
-  assert.equal(all.length, 2)
-  assert.equal(all[0].staged, 1)
-  assert.equal((await repositories(path.join(root, 'first'))).length, 1)
-  assert.deepEqual(fs.readFileSync(path.join(root, 'first/.git/index')), before)
-})
 test('全部模式遵守 Orca 状态栏长度限制', () => {
   const s = session('a', 800000)
   const state = {
     ...snapshot(rowsFor([s]), s, now),
     mode: 'pinned',
-    git: [{ branch: 'feature/' + 'a'.repeat(160), changed: 11, added: 222, removed: 111, conflicts: 2 }],
     model: 'model'.repeat(50),
     agent: 'codex',
   }
   for (const style of Object.keys(layouts)) {
-    assert.equal(layouts[style].includes('git'), false)
     for (const width of [24, 40, 64, 120]) {
       const bar = status(state, configFor({ style, summaryWidth: width }))
       assert.ok(bar.text.length <= Math.min(64, width))
       assert.ok(bar.text.startsWith('[固定]'))
-      assert.equal(bar.text.includes('⎇'), false)
-      assert.equal(bar.tooltip.includes('feature/'), false)
       assert.notEqual(bar.tone, 'warning')
       if (width >= 64) {
         const durationLabel = '本轮耗时'
@@ -386,6 +351,26 @@ test('状态栏显示 TTFT 与本轮耗时，生成中计时不重复显示', ()
   assert.ok(bar.text.includes('本轮耗时 1.5s'))
   assert.equal(bar.text.match(/1\.5s/g)?.length, 1)
   assert.ok(bar.tooltip.includes('本轮耗时 1.5s'))
+})
+test('默认币种为美元，可显式切换人民币', () => {
+  assert.equal(configFor({}).currency, 'USD')
+  assert.equal(configFor({ currency: 'CNY' }).currency, 'CNY')
+  const state = {
+    turn: { total: 1000, duration: 1000 },
+    session: { total: 1000, cost: 1, unknown: 0 },
+    project: { total: 1000 },
+    today: { total: 1000 },
+    last: { speed: 10, ttft: 200 },
+    mode: 'following',
+    live: false,
+    elapsed: 0,
+    agent: 'codex',
+  }
+  const layout = ['cost']
+  const usd = status(state, { ...configFor({}), layout })
+  const cny = status(state, { ...configFor({ currency: 'CNY' }), layout })
+  assert.ok(usd.text.includes('$1.00'))
+  assert.ok(cny.text.includes('¥7.00'))
 })
 test('选择会话排在状态栏最前，本轮结束后只变色并保留 TTFT 和速度', () => {
   const s = session('live', 100)

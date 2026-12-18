@@ -1,11 +1,11 @@
 import type { OrcaWorkerApi, Disposable } from 'orca/worker'
 import path from 'node:path'
-import { orcaAppDataRoots, normFsPath, isPathInside } from './adapters/common.ts'
+import { orcaAppDataRoots, normFsPath } from './adapters/common.ts'
 import { createIndex, relate, choose, projectKey, sources } from './sessions.js'
 import { rowsFor, report, snapshot, validatePrices, priceDate, price } from './analytics.js'
 import { layouts, labels, configFor, status } from './format.js'
 import rates from './rates.js'
-import { openPanel, repositories } from './local.js'
+import { openPanel } from './local.js'
 
 const clean = (x: any) => JSON.parse(JSON.stringify(x))
 let dispose: () => void
@@ -38,17 +38,13 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
     lastBar = '',
     revision = '',
     dataKey = '',
-    lastScan = 0,
-    lastGit = 0,
-    gitDir = ''
+    lastScan = 0
   let scan: any,
     rows: any[] = [],
     sessions: any[] = [],
     active: any,
-    state: any,
-    git: any[] = []
-  let gitTask: Promise<void> | null = null,
-    titles = new Map(),
+    state: any
+  let titles = new Map(),
     titleTime = 0
   const call = async (name: any, params?: any) =>
     orca.host.has(name) ? await orca.host.call(name, params).catch(() => null) : null
@@ -80,7 +76,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
       workspaceId = id
       titleTime = 0
       lastScan = 0
-      lastGit = 0
     }
     const ws = ctx
       ? {
@@ -94,27 +89,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
         }
       : null
     return { ws, all, agents: ag?.agents || [] }
-  }
-  function readGit(dir: string, force: boolean, root?: string) {
-    if (dir !== gitDir) {
-      git = []
-      gitDir = dir
-      lastGit = 0
-    }
-    if (!dir || gitTask || (!force && Date.now() - lastGit < cfg.gitInterval * 1000)) return
-    lastGit = Date.now()
-    gitTask = repositories(dir, root)
-      .then((result) => {
-        if (!stopped && dir === gitDir && JSON.stringify(git) !== JSON.stringify(result)) {
-          git = result
-          sequence++
-          schedule(20)
-        }
-      })
-      .catch(failed)
-      .finally(() => {
-        gitTask = null
-      })
   }
   async function run(force: boolean) {
     const { ws, all, agents } = await context()
@@ -155,8 +129,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
     active = choice.active
     if (!active) pinned = ''
     const project = projectKey(active) || normFsPath(ws?.path)
-    const directory = active?.cwd && (pinned || isPathInside(active.cwd, ws?.path)) ? active.cwd : ws?.path
-    readGit(cfg.showGit !== false && !ws?.remote ? directory || '' : '', force, ws?.path)
     const liveAgent =
       active && agents.find((a: any) => a.sessionId === active.sessionId && a.state === 'working')
     const since = active?.since && now - active.updatedAt < 180000 ? active.since : liveAgent?.stateStartedAt
@@ -174,7 +146,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
       archived: sessions.filter((s) => s.archived).length,
       byAgent: Object.fromEntries(sources.map((k) => [k, sessions.filter((s) => s.source === k).length])),
     }
-    const compactGit = git.map(({ files, ...g }) => g)
     state = {
       ...snap,
       cfg,
@@ -188,7 +159,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
       rounds: active?.turnCount || 0,
       updated: now,
       version: sequence,
-      git: compactGit,
       diag,
       live: !!since,
       elapsed: since ? Math.max(0, now - since) : 0,
@@ -226,8 +196,7 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
     inFlight = run(force).finally(() => {
       inFlight = null
       const scanDelay = (polling || state?.live ? cfg.interval : cfg.idle) * 1000 - (Date.now() - lastScan)
-      const gitDelay = gitDir && !gitTask ? cfg.gitInterval * 1000 - (Date.now() - lastGit) : Infinity
-      const delay = queued ? 40 : Math.max(50, Math.min(scanDelay, gitDelay, 2000))
+      const delay = queued ? 40 : Math.max(50, Math.min(scanDelay, 2000))
       queued = false
       schedule(delay)
     })
@@ -243,18 +212,15 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
   handle('state', () => state)
   handle('refresh', async () => {
     lastScan = 0
-    lastGit = 0
     titleTime = 0
     if (inFlight) await inFlight
     await refresh()
-    await gitTask
     return refresh()
   })
   handle('doctor', () => ({
     ...state.diag,
     mode: state.mode,
     agent: state.agent,
-    git: git.length,
     version: sequence,
     bar: state.bar.text,
   }))
@@ -276,10 +242,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
       page = frozen.slice(offset, offset + 100)
     if (offset + page.length >= count) frozen = []
     return { id: exportId, count, rows: page }
-  })
-  handle('git', (q) => {
-    const g = git[Number(q.index) || 0]
-    return g ? g.files.slice(q.offset || 0, (q.offset || 0) + 100) : []
   })
   handle('sessions', (q) => {
     const list = sessions.filter(
@@ -337,8 +299,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
       'fx',
       'interval',
       'idle',
-      'gitInterval',
-      'showGit',
       ...sources,
     ]) {
       if (Object.hasOwn(q, k) && current[k] !== q[k]) await orca.settings.set(k, q[k])
@@ -382,7 +342,6 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
   })
   command('refresh', async () => {
     lastScan = 0
-    lastGit = 0
     return (await refresh()).bar.text
   })
   command('today', async () => (await refresh()).today)

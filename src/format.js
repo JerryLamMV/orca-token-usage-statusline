@@ -28,10 +28,9 @@ export function configFor(s = {}, saved = {}) {
     ...s,
     style,
     summaryWidth: clamp(s.summaryWidth, 64, 24, 64),
-    currency: s.currency === 'USD' ? 'USD' : 'CNY',
+    currency: s.currency === 'CNY' ? 'CNY' : 'USD',
     interval: clamp(s.interval, 1, 1, 60),
     idle: clamp(s.idle, 10, 2, 300),
-    gitInterval: clamp(s.gitInterval, 5, 2, 300),
     fx: clamp(s.fx, 7, 0.0001, 10000),
     layout: custom.length ? custom : layouts[style],
   }

@@ -4,7 +4,7 @@ export async function fixture() {
   const handlers = {},
     events = {},
     values = {},
-    preferences = { showGit: false, units: 'k' },
+    preferences = { units: 'k' },
     bars = []
   const workspace = { workspaceId: 'workspace', activeSessionId: 'session1' }
   const now = Date.now() - 300000
