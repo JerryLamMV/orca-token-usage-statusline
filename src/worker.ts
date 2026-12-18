@@ -162,6 +162,9 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
     const since = active?.since && now - active.updatedAt < 180000 ? active.since : liveAgent?.stateStartedAt
     const snap = snapshot(rows, active, now, project)
     if (since && snap.last?.at < since) snap.last = null
+    // Keep the last request's TTFT and speed visible after a round ends, even
+    // when the session has no rows tagged with the current turn number.
+    if (!since && !snap.last) snap.last = snap.lastSession
     const diag = {
       files: scan.files,
       sessions: sessions.length,
@@ -194,7 +197,7 @@ export async function startWorker(orca: OrcaWorkerApi, index: ReturnType<typeof 
     state.bar = bar
     const signature = JSON.stringify(bar)
     if (lastBar !== signature && !stopped) {
-      await orca.host.call('statusBar.update', { ...bar, id: 'usage', visible: true, icon: 'activity' })
+      await orca.host.call('statusBar.update', { ...bar, id: 'usage', visible: true })
       lastBar = signature
     }
     const version = [

@@ -152,7 +152,7 @@ function usage(r, scope) {
       ['缓存命中', pct(r.hit)],
       ['请求次数', num(r.count)],
     ])}
-    <div class="split heading"><small>${scope === 'session' ? num(S.rounds) + ' 回合' : time(r.duration)} · ${speed(r)} tok/s</small>${btn('scope', estimate(r), scope, 'primary')}</div>
+    <div class="split heading"><small>${scope === 'session' ? num(S.rounds) + ' 回合' : time(r.duration)} · ${speed(r)} t/s</small>${btn('scope', estimate(r), scope, 'primary')}</div>
   </section>`
 }
 function ranks(list, all, mode = 'models') {
@@ -176,7 +176,7 @@ function live() {
     selector +
     `<section class="card hero">
     <div class="split"><b class="truncate">${esc(agents[S.agent] || '新会话')} · ${esc(S.model || '等待请求')}</b><span class="pill">${S.live ? '生成中' : S.mode === 'pinned' ? '已固定' : S.mode === 'empty' ? '空会话' : '跟随中'}</span></div>
-    <div class="split heading"><div><span class="big">${speed(r)}</span> <small>tok/s</small></div><div class="right"><small>首字延迟</small><div class="metric">${r?.ttftApprox && r.ttft != null ? '~' : ''}${time(r?.ttft)}</div></div></div>
+    <div class="split heading"><div><span class="big">${speed(r)}</span> <small>t/s</small></div><div class="right"><small>首字延迟</small><div class="metric">${r?.ttftApprox && r.ttft != null ? '~' : ''}${time(r?.ttft)}</div></div></div>
     ${spark(S.spark)}<div class="split"><small>${S.live ? '已用 ' + time(S.elapsed) : '本轮最近请求'}</small><small>${r?.approx ? '~ 估算速度' : '按本地记录更新'}</small></div>
   </section>` +
     usage(S.turn, 'turn') +
@@ -197,7 +197,7 @@ function live() {
     (S.recent
       .map(
         (r) =>
-          `<div class="item"><div><b>#${r.key} · ${esc(r.model)}</b><small class="truncate">${stamp(r.at)} · ${r.count} 请求</small></div><div class="right">${tok(r.total)} · ${estimate(r)}<small class="truncate">${speed(r)} tok/s · ${time(r.duration)}</small></div></div>`,
+          `<div class="item"><div><b>#${r.key} · ${esc(r.model)}</b><small class="truncate">${stamp(r.at)} · ${r.count} 请求</small></div><div class="right">${tok(r.total)} · ${estimate(r)}<small class="truncate">TTFT ${r.ttftApprox && r.ttft != null ? '~' : ''}${time(r.ttft)} · ${speed(r)} t/s · ${time(r.duration)}</small></div></div>`,
       )
       .join('') || empty('等待首个回合')) +
     '</div>'
@@ -429,7 +429,7 @@ async function preferences() {
       .map(([k, t]) => pair(t, S.diag.byAgent[k]) + check(k, c[k] !== false, '启用 ' + t))
       .join(
         '',
-      )}<p>${check('showGit', c.showGit !== false, '显示 Git')}</p><p class="hint">自定义路径可在 Orca 插件设置中修改。</p></details>
+      )}<p>${check('showGit', c.showGit !== false, '启用 Git 页面与只读采集')}</p><p class="hint">自定义路径可在 Orca 插件设置中修改。</p></details>
     <button type="submit" class="primary full">保存设置</button></form>
     ${heading('本地数据')}${pair('会话 / 已归档', S.diag.sessions + ' / ' + S.diag.archived)}${pair('请求 / 读取失败', S.diag.requests + ' / ' + S.diag.failures)}${pair('跳过无效行', S.diag.skipped)}
     <div class="controls">${btn('prices', '模型价格')}${btn('index', '重建索引', 'rebuild')}${btn('purge', '清除历史', '', 'warn')}</div>`,

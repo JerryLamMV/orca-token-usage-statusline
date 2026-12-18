@@ -59,14 +59,19 @@ export function workspaceLookupKeys(workspaceId?: string | null): string[] {
   const low = trimmed.toLowerCase()
   keys.add(low)
 
+  // workspace.readContext and workspace.list use `identity:` prefixed ids
+  // (e.g. `identity:wt2:local:<uuid>`); normalize them alongside the plain forms.
+  const plain = low.replace(/^(?:identity|worktree):/, '')
+  if (plain !== low) keys.add(plain)
+
   // Match `...::workspace:<uuid>` <-> `wt2:local:<uuid>`
-  const wsTail = low.match(/::workspace:([0-9a-f-]{8,})$/i)
+  const wsTail = plain.match(/::workspace:([0-9a-f-]{8,})$/i)
   if (wsTail?.[1]) keys.add(`wsuuid:${wsTail[1]}`)
 
-  const wt2 = low.match(/^wt2:[^:]+:([0-9a-f-]{8,})$/i)
+  const wt2 = plain.match(/^wt2:[^:]+:([0-9a-f-]{8,})$/i)
   if (wt2?.[1]) keys.add(`wsuuid:${wt2[1]}`)
 
-  const folder = low.match(/^folder:([0-9a-f-]{8,})$/i)
+  const folder = plain.match(/^folder:([0-9a-f-]{8,})$/i)
   if (folder?.[1]) keys.add(`folder:${folder[1]}`)
 
   return [...keys]

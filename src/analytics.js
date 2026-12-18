@@ -1,12 +1,27 @@
 import rates from './rates.js'
 import { projectKey } from './sessions.js'
 const byModel = new Map()
+const bareRates = new Map()
 for (const [id, rate] of Object.entries(rates)) {
-  const key = id.split('/').at(-1).toLowerCase()
-  if (!byModel.has(key)) byModel.set(key, rate)
-  else if (JSON.stringify(byModel.get(key)) !== JSON.stringify(rate)) byModel.set(key, null)
+  const [provider, ...rest] = id.toLowerCase().split('/')
+  const key = (rest.length ? rest.join('/') : id).toLowerCase()
+  if (!bareRates.has(key)) bareRates.set(key, [])
+  bareRates.get(key).push([provider, rate])
 }
-export const priceDate = '2026-11-02'
+for (const [key, list] of bareRates) {
+  if (list.length === 1) {
+    byModel.set(key, list[0][1])
+    continue
+  }
+  if (list.every(([, r]) => JSON.stringify(r) === JSON.stringify(list[0][1]))) {
+    byModel.set(key, list[0][1])
+    continue
+  }
+  const preferred = key.startsWith('glm') ? 'zai' : key.startsWith('kimi') ? 'moonshotai' : ''
+  const hit = preferred && list.find(([provider]) => provider === preferred)
+  byModel.set(key, hit ? hit[1] : null)
+}
+export const priceDate = '2026-12-18'
 export const rateKeys = ['input', 'output', 'cache_read', 'cache_write']
 export function validatePrices(input = {}) {
   const custom = {},
@@ -336,6 +351,7 @@ export function snapshot(rows, active, now = Date.now(), projectPath) {
     .slice(0, 40)
   const last = new Map(session.map((r) => [r.turn, r.model]))
   const lastOwn = turn.findLast((r) => r.sourceSession === active.key)
+  const lastSession = session.findLast((r) => r.sourceSession === active?.key)
   return {
     session: summarize(session),
     project: summarize(rows.filter((r) => r.project === project)),
@@ -343,6 +359,7 @@ export function snapshot(rows, active, now = Date.now(), projectPath) {
     today: summarize(today),
     recent: recent.map((r) => ({ ...r, model: last.get(r.key) })),
     last: lastOwn,
+    lastSession,
     models: groups(session, (r) => r.model)
       .sort((a, b) => b.total - a.total)
       .slice(0, 40),

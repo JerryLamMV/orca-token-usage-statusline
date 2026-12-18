@@ -19,6 +19,7 @@ test('固定会话、切换工作区和设置更新', async (t) => {
   assert.deepEqual(updated.cfg.layout, ['today', 'session'])
   assert.ok(bars.at(-1).text.startsWith('今日'))
   assert.ok(bars.every((b) => b.text.length <= 64))
+  assert.ok(bars.every((b) => !('icon' in b)))
 })
 test('导出跨页快照在新增请求、重算价格时保持一致', async (t) => {
   const { request, steps, close } = await fixture()

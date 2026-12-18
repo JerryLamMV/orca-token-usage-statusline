@@ -6,9 +6,19 @@ import path from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { createIndex, choose, relate } from '../src/sessions.js'
-import { rowsFor, report, snapshot, summarize, validatePrices, day, midnight } from '../src/analytics.js'
+import {
+  rowsFor,
+  report,
+  snapshot,
+  summarize,
+  validatePrices,
+  price,
+  day,
+  midnight,
+} from '../src/analytics.js'
 import { configFor, status, layouts } from '../src/format.js'
 import { parseStatus, repositories } from '../src/local.js'
+import { workspaceLookupKeys } from '../src/orca-domain.ts'
 
 function folder(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-fixture-'))
@@ -185,6 +195,12 @@ test('严格聚焦、空会话、歧义和固定', () => {
   )
   assert.equal(choose(sessions, null, [], null, index).active, null)
 })
+test('身份前缀工作区 ID 能与本地会话记录对应', () => {
+  const keys = workspaceLookupKeys('identity:wt2:local:f7738f73-00b8-4577-b2ed-6f128cdfa126')
+  assert.ok(keys.includes('identity:wt2:local:f7738f73-00b8-4577-b2ed-6f128cdfa126'))
+  assert.ok(keys.includes('wt2:local:f7738f73-00b8-4577-b2ed-6f128cdfa126'))
+  assert.ok(keys.includes('wsuuid:f7738f73-00b8-4577-b2ed-6f128cdfa126'))
+})
 test('延迟写入的标签快照过期时跟随更晚活跃的已打开会话', () => {
   const sessions = [session('a', 10), session('b', 12)]
   const ws = { id: 'w', path: '/project' }
@@ -287,6 +303,16 @@ test('别名重算、未知价格、缓存节省与不重复计入推理', () =>
   assert.equal(partial.cost, r.cost)
   assert.throws(() => validatePrices({ custom: { demo: { input: -1 } } }))
 })
+test('内置价表按约定使用 zai、DeepSeek 高峰价和 Kimi 指定价', () => {
+  const cfg = validatePrices()
+  assert.deepEqual(price('zhipuai/glm-5.4', cfg), price('zai/glm-5.3', cfg))
+  assert.deepEqual(price('glm-5.4', cfg), price('zai/glm-5.3', cfg))
+  assert.deepEqual(price('deepseek-dsf', cfg), price('deepseek/deepseek-flash', cfg))
+  assert.equal(price('deepseek-flash', cfg).input, 0.3)
+  assert.equal(price('deepseek-v4-pro', cfg).output, 3.96)
+  assert.deepEqual(price('kimi-code/kimi-for-coding', cfg), price('moonshotai/kimi-k2.8-preview', cfg))
+  assert.deepEqual(price('kimi-code/k3.1-pro', cfg), price('moonshotai/kimi-k3.1-pro', cfg))
+})
 test('Git 分支、重命名、冲突、双区文件与二进制文件', () => {
   const g = parseStatus(
     '## main...origin/main [ahead 2, behind 1]\0MM one\0R  new\0old\0?? newfile\0UU conflict\0',
@@ -321,16 +347,73 @@ test('全部模式遵守 Orca 状态栏长度限制', () => {
   const state = {
     ...snapshot(rowsFor([s]), s, now),
     mode: 'pinned',
-    git: [{ branch: 'feature/' + 'a'.repeat(160), changed: 11, added: 222, removed: 111 }],
+    git: [{ branch: 'feature/' + 'a'.repeat(160), changed: 11, added: 222, removed: 111, conflicts: 2 }],
     model: 'model'.repeat(50),
     agent: 'codex',
   }
-  for (const style of Object.keys(layouts))
+  for (const style of Object.keys(layouts)) {
+    assert.equal(layouts[style].includes('git'), false)
     for (const width of [24, 40, 64, 120]) {
       const bar = status(state, configFor({ style, summaryWidth: width }))
       assert.ok(bar.text.length <= Math.min(64, width))
       assert.ok(bar.text.startsWith('[固定]'))
+      assert.equal(bar.text.includes('⎇'), false)
+      assert.equal(bar.tooltip.includes('feature/'), false)
+      assert.notEqual(bar.tone, 'warning')
+      if (width >= 64) {
+        const durationLabel = '本轮耗时'
+        assert.ok(bar.text.includes('TTFT'))
+        assert.ok(bar.text.includes(durationLabel))
+        assert.ok(bar.text.indexOf(durationLabel) < bar.text.indexOf('TTFT'))
+        assert.ok(bar.text.includes('项目累计 800k'))
+        assert.ok(bar.text.includes('今日 800k'))
+      }
     }
+  }
+})
+test('状态栏显示 TTFT 与本轮耗时，生成中计时不重复显示', () => {
+  const s = session('live', 100)
+  Object.assign(s.steps[0], { ttftMs: 200, durMs: 1000, actualTtft: true })
+  const state = {
+    ...snapshot(rowsFor([s]), s, now),
+    mode: 'following',
+    agent: 'codex',
+    live: true,
+    elapsed: 1500,
+  }
+  const bar = status(state, configFor({ style: 'standard', summaryWidth: 64 }))
+  assert.ok(bar.text.includes('TTFT 0.2s'))
+  assert.ok(bar.text.includes('本轮耗时 1.5s'))
+  assert.equal(bar.text.match(/1\.5s/g)?.length, 1)
+  assert.ok(bar.tooltip.includes('本轮耗时 1.5s'))
+})
+test('选择会话排在状态栏最前，本轮结束后只变色并保留 TTFT 和速度', () => {
+  const s = session('live', 100)
+  Object.assign(s.steps[0], { output: 50, ttftMs: 200, durMs: 1000, actualTtft: true })
+  const snap = snapshot(rowsFor([s]), s, now)
+  assert.ok(snap.lastSession)
+  const live = status(
+    { ...snap, mode: 'pinned', agent: 'codex', live: true, elapsed: 1500 },
+    configFor({ style: 'standard', summaryWidth: 64 }),
+  )
+  const done = status(
+    { ...snap, mode: 'pinned', agent: 'codex', live: false, elapsed: 0 },
+    configFor({ style: 'standard', summaryWidth: 64 }),
+  )
+  assert.equal(live.tone, 'success')
+  assert.equal(done.tone, 'neutral')
+  assert.ok(live.text.includes('TTFT 0.2s'))
+  assert.ok(done.text.includes('TTFT 0.2s'))
+  assert.ok(live.text.includes('62.5 t/s'))
+  assert.ok(done.text.includes('62.5 t/s'))
+  for (const part of [/TTFT [^│]+/, /[\d.]+ t\/s/]) {
+    assert.equal(live.text.match(part)?.[0], done.text.match(part)?.[0])
+  }
+  const unknown = status(
+    { ...snap, last: undefined, mode: 'unknown', agent: 'codex', live: false },
+    configFor({ style: 'standard', summaryWidth: 64 }),
+  )
+  assert.ok(unknown.text.startsWith('选择会话'))
 })
 
 test('复制和迁移日志只计一次，保留仍存在的会话供选择', (t) => {
